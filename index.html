@@ -444,6 +444,13 @@ return function render(_ctx, _cache) {
               class: "text-xl font-bold mb-1 line-clamp-2",
               title: item.name
             }, _toDisplayString(item.name), 9, _hoisted_18),
+            // 卡片提醒（試算表「周邊」的「卡片提醒」欄）：不用點「📝 說明」就看得到的紅色提醒
+            (item.warning)
+              ? (_openBlock(), _createElementBlock("p", {
+                  key: "warn",
+                  class: "text-red-500 font-bold text-sm bg-red-100 p-2 rounded-xl border border-red-500 whitespace-pre-line mb-3"
+                }, "⚠️ " + _toDisplayString(item.warning), 1))
+              : _createCommentVNode("", true),
             _createElementVNode("div", _hoisted_19, [_createElementVNode("span", null, [_cache[2] || (_cache[2] = _createTextVNode("庫存: ", -1)), _createElementVNode("span", { class: _normalizeClass({'text-red-500 text-xl': item.stock <= 10, 'text-ink text-xl': item.stock > 10}) }, _toDisplayString(item.stock), 3)]), _createElementVNode("span", _hoisted_20, "成本: $" + _toDisplayString(item.cost), 1)]),
             (item.note)
               ? (_openBlock(), _createElementBlock("button", {
@@ -478,6 +485,13 @@ return function render(_ctx, _cache) {
               class: "text-xl font-bold mb-1 line-clamp-2",
               title: item.name
             }, _toDisplayString(item.name), 9, _hoisted_30),
+            // 卡片提醒（試算表「周邊」的「卡片提醒」欄）：不用點「📝 說明」就看得到的紅色提醒
+            (item.warning)
+              ? (_openBlock(), _createElementBlock("p", {
+                  key: "warn",
+                  class: "text-red-500 font-bold text-sm bg-red-100 p-2 rounded-xl border border-red-500 whitespace-pre-line mb-3"
+                }, "⚠️ " + _toDisplayString(item.warning), 1))
+              : _createCommentVNode("", true),
             _createElementVNode("div", _hoisted_31, [_createElementVNode("span", null, [_cache[4] || (_cache[4] = _createTextVNode("庫存: ", -1)), _createElementVNode("span", { class: _normalizeClass({'text-red-500 text-xl': item.stock <= 10, 'text-ink text-xl': item.stock > 10}) }, _toDisplayString(item.stock), 3)]), _createElementVNode("span", _hoisted_32, "成本: $" + _toDisplayString(item.cost), 1)]),
             (item.note)
               ? (_openBlock(), _createElementBlock("button", {
@@ -647,6 +661,12 @@ return function render(_ctx, _cache) {
                   }, "X", 8, _hoisted_101),
                   _cache[26] || (_cache[26] = _createElementVNode("h3", { class: "text-2xl font-bold mb-2 bg-blue inline-block px-3 py-1 border-2 border-ink rounded-xl" }, "加入待領取清單", -1)),
                   _createElementVNode("h4", _hoisted_102, _toDisplayString(activeItem.name), 1),
+                  (activeItem.warning)
+                    ? (_openBlock(), _createElementBlock("p", {
+                        key: "warn",
+                        class: "text-red-500 font-bold text-sm bg-red-100 p-2 rounded-xl border border-red-500 whitespace-pre-line mb-4"
+                      }, "⚠️ " + _toDisplayString(activeItem.warning), 1))
+                    : _createCommentVNode("", true),
                   _createElementVNode("div", _hoisted_103, "當前庫存: " + _toDisplayString(activeItem.stock), 1),
                   _createElementVNode("div", _hoisted_104, [_createElementVNode("div", null, [_cache[25] || (_cache[25] = _createElementVNode("label", { class: "block font-bold mb-1" }, "本次欲領取數量：", -1)), _withDirectives(_createElementVNode("input", {
                     type: "number",
