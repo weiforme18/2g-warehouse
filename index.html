@@ -2530,8 +2530,8 @@ const PackingForm = markRaw({
 const BULK_SIZE = 20; // 表單一份最多幾件
 const BULK_MIN = 5; // 滿幾件才適用大宗
 const BULK_FORMS = {
-    parcel: { label: '大宗國內包裹', short: '包裹', copies: ['執據', '存根', '查證'], services: ['掛號', '報值'], hint: '一般包裹、限時包裹、便利箱' },
-    letter: { label: '大宗掛號函件（含小包）', short: '函件', copies: ['執據', '存根'], services: ['掛號', '限時掛號', '快捷郵件'], hint: '信函、獎狀、印刷物、掛號小包' }
+    parcel: { label: '大宗國內包裹', short: '包裹', copies: ['執據', '存根', '查證'], services: ['掛號', '報值'], number: '包裹號碼', postage: '郵費', hint: '一般包裹、限時包裹、便利箱' },
+    letter: { label: '大宗掛號函件（含小包）', short: '函件', copies: ['執據', '存根'], services: ['掛號', '限時掛號', '快捷郵件'], number: '掛號號碼', postage: '郵資', hint: '信函、獎狀、印刷物、掛號小包' }
 };
 // 表單各欄的寬度、每列的高度（mm）。跟官方表單比，只有姓名欄加寬、地址欄縮窄，學校名稱才放得下
 const BULK_LAYOUT = {
@@ -2591,6 +2591,19 @@ const bulkContent = entries => {
     return list.slice(0, 2).join('、') + (list.length > 2 ? '等' : '');
 };
 
+// 條碼上的號碼（包裹表單叫「包裹號碼」、函件表單叫「掛號號碼」）：全形數字轉半形
+const bulkNumber = text => String(text || '').normalize('NFKC').trim();
+// 印在格子裡：完整 14 碼分成兩行（掛號號碼 6 碼／局碼和種類碼 8 碼）
+const bulkNumberLines = text => String(text || '').replace(/^(\d{6})(\d{8})$/, '$1\n$2');
+// 連號條碼：從第 1 件的號碼往後排 n 個；完整 14 碼＝掛號號碼 6 碼＋收寄局碼 6 碼＋郵件種類碼 2 碼，只有前 6 碼往上加。排不出來時回傳 null
+const bulkSequence = (first, n) => {
+    const digits = bulkNumber(first).replace(/[\s-]/g, '');
+    if (!/^(\d{1,8}|\d{14})$/.test(digits)) return null;
+    const head = digits.length === 14 ? digits.slice(0, 6) : digits;
+    if (String(Number(head) + n - 1).length > head.length) return null;
+    return Array.from({ length: n }, (_, i) => String(Number(head) + i).padStart(head.length, '0') + digits.slice(head.length));
+};
+
 const bulkEsc = text => String(text == null ? '' : text).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 const BULK_PRINT_CSS = `
@@ -2647,7 +2660,7 @@ function bulkParcelSheet(d, rows, copy, no) {
     const u = (text, w) => `<span class="u f" style="width:${w}mm;font-size:10pt">${text}</span>`;
     const body = Array.from({ length: BULK_SIZE }, (_, i) => {
         const r = rows[i];
-        return `<tr style="height:${RH}mm"><td style="font-size:10pt">${i + 1}</td><td></td><td></td><td></td><td></td>`
+        return `<tr style="height:${RH}mm"><td style="font-size:10pt">${i + 1}</td><td>${r ? bulkCell(bulkNumberLines(r.number), W[1], RH) : ''}</td><td></td><td></td><td></td>`
             + `<td class="t">${r ? bulkCell(r.content, W[5], RH) : ''}</td><td></td><td></td>`
             + `<td class="t">${r ? bulkCell(r.name, W[8], RH) : ''}</td><td class="t">${r ? bulkCell(r.address, W[9], RH) : ''}</td><td></td><td></td></tr>`;
     }).join('');
@@ -2692,7 +2705,7 @@ function bulkLetterSheet(d, rows, copy, no) {
     const u = (text, w) => `<span class="u f" style="width:${w}mm;font-size:10pt">${text}</span>`;
     const body = Array.from({ length: BULK_SIZE }, (_, i) => {
         const r = rows[i];
-        return `<tr style="height:${RH}mm"><td style="font:12pt Arial,sans-serif">${i + 1}</td><td></td>`
+        return `<tr style="height:${RH}mm"><td style="font:12pt Arial,sans-serif">${i + 1}</td><td>${r ? bulkCell(bulkNumberLines(r.number), W[1], RH) : ''}</td>`
             + `<td class="t">${r ? bulkCell(r.name, W[2], RH) : ''}</td><td class="t">${r ? bulkCell(r.address, W[3], RH) : ''}</td>`
             + `<td></td><td></td><td></td><td></td><td class="t">${r ? bulkCell(r.content, W[8], RH) : ''}</td></tr>`;
     }).join('');
@@ -2740,8 +2753,10 @@ function bulkPrintHtml(input) {
     const sheets = parts.map((rows, i) => form.copies.map(copy =>
         sheetOf(d, rows, copy, parts.length > 1 ? `第 ${i + 1} 份／共 ${parts.length} 份` : '')).join('\n')).join('\n');
     const title = `大宗${form.short}執據_${input.date}`;
+    const blank = input.rows.filter(r => !r.number).length; // 還沒填號碼的件數
+    const todo = (blank === input.rows.length ? form.number + '、' : blank ? `${blank} 件的${form.number}、` : '') + `重量、${form.postage}`;
     return `<!DOCTYPE html><html lang="zh-TW"><head><meta charset="UTF-8"><title>${bulkEsc(title)}</title><style>${BULK_PRINT_CSS}</style></head><body>
-<div class="bar"><button onclick="window.print()">🖨️ 列印／存成 PDF</button><span>${form.label}｜${input.rows.length} 件｜${parts.length} 份 × ${form.copies.length} 聯＝${parts.length * form.copies.length} 張 A4</span><small>列印時請選 A4、縮放 100%（實際大小）、單面。${form.short === '函件' ? '掛號號碼、重量、郵資' : '包裹號碼、重量、郵費'}留白，到郵局再填。</small></div>
+<div class="bar"><button onclick="window.print()">🖨️ 列印／存成 PDF</button><span>${form.label}｜${input.rows.length} 件｜${parts.length} 份 × ${form.copies.length} 聯＝${parts.length * form.copies.length} 張 A4</span><small>列印時請選 A4、縮放 100%（實際大小）、單面。${todo}留白，到郵局再填。</small></div>
 ${sheets}</body></html>`;
 }
 
@@ -2756,17 +2771,17 @@ const bulkSenderInfo = computed(() => {
 });
 
 const bulk = reactive({
-    open: false, form: 'parcel', service: { parcel: '掛號', letter: '掛號' }, date: '', showSent: false, error: '', fillAll: '',
+    open: false, form: 'parcel', service: { parcel: '掛號', letter: '掛號' }, date: '', showSent: false, error: '', fillAll: '', firstNumber: '', numberError: '',
     sender: { name: '', address: '', phone: '' },
     picks: { parcel: {}, letter: {} }, // 勾選的收件人（單號 → true），包裹和函件分開記
     merge: {}, // 同一張明細裡同地址的收件人合併成一件（明細編號 → true／false）；沒有設定時看備註有沒有寫「同校」
-    edits: { parcel: {}, letter: {} } // 手動改過的姓名、地址、內裝物品
+    edits: { parcel: {}, letter: {} } // 手動改過的姓名、地址、內裝物品，和填好的號碼
 });
 function openBulkMail() {
     const d = new Date();
     const s = bulkSenderInfo.value;
     Object.assign(bulk, {
-        open: true, error: '', fillAll: '',
+        open: true, error: '', fillAll: '', firstNumber: '', numberError: '',
         date: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`,
         sender: { name: s.name, address: s.address, phone: s.phone }
     });
@@ -2814,7 +2829,7 @@ const BulkMailForm = markRaw({
                         // 函件只有限時小包、快捷郵件才要填內裝物品
                         content: bulk.form === 'letter' && service() === '掛號' ? '' : bulkContent(entries)
                     };
-                    list.push({ key, entries, job, auto, ...auto, ...(bulk.edits[bulk.form][key] || {}) });
+                    list.push({ key, entries, job, auto, number: '', ...auto, ...(bulk.edits[bulk.form][key] || {}) });
                 });
             });
             return list;
@@ -2822,9 +2837,28 @@ const BulkMailForm = markRaw({
         const edit = (row, prop, value) => {
             const all = bulk.edits[bulk.form];
             all[row.key] = { ...(all[row.key] || {}), [prop]: value };
+            bulk.error = '';
         };
         const unpick = row => row.entries.forEach(e => { delete picks()[e.id]; });
         const applyAll = () => rows.value.forEach(row => edit(row, 'content', bulk.fillAll.trim()));
+
+        // 條碼號碼：跟著收件人走，中間移除或多勾一件都不會錯位
+        const numbers = computed(() => rows.value.map(r => bulkNumber(r.number)));
+        const repeated = computed(() => [...new Set(numbers.value.filter((x, i) => x && numbers.value.indexOf(x) !== i))]);
+        const applyNumbers = () => {
+            const list = bulkSequence(bulk.firstNumber, rows.value.length);
+            bulk.numberError = list ? '' : '這個號碼沒辦法依序帶入，請確認有沒有打錯（條碼前 6 碼，或完整 14 碼），或逐件填寫';
+            if (list) rows.value.forEach((row, i) => edit(row, 'number', list[i]));
+        };
+        const clearNumbers = () => { rows.value.forEach(row => edit(row, 'number', '')); bulk.firstNumber = ''; bulk.numberError = ''; };
+        // 按 Enter 跳到下一件的號碼
+        const nextNumber = e => {
+            if (e.key !== 'Enter' || e.isComposing) return;
+            e.preventDefault();
+            const all = [...e.target.closest('section').querySelectorAll('[data-bulk-number]')];
+            const next = all[all.indexOf(e.target) + 1];
+            if (next) { next.focus(); next.select(); }
+        };
 
         // 勾整張明細：有符合郵件類型的只勾那些，都不符合（例如改寄掛號的平信）才全部勾
         const targets = job => { const m = job.entries.filter(matches); return m.length ? m : job.entries; };
@@ -2841,11 +2875,12 @@ const BulkMailForm = markRaw({
             if (!bulk.date) { bulk.error = '請選擇交寄日期'; return; }
             const empty = rows.value.findIndex(r => !r.name.trim() || !r.address.trim());
             if (empty >= 0) { bulk.error = `第 ${empty + 1} 件還沒有姓名或地址`; return; }
+            if (repeated.value.length) { bulk.error = `${BULK_FORMS[bulk.form].number}重複：${repeated.value.join('、')}，每一件的號碼都要不一樣`; return; }
             const page = window.open('', '_blank');
             if (!page) { bulk.error = '瀏覽器擋住了新分頁，請允許這個網站開啟彈出式視窗後再按一次'; return; }
             page.document.write(bulkPrintHtml({
                 formKey: bulk.form, service: service(), date: bulk.date, sender: { ...bulk.sender },
-                rows: rows.value.map(r => ({ name: r.name.trim(), address: r.address.trim(), content: r.content.trim() }))
+                rows: rows.value.map(r => ({ number: bulkNumber(r.number), name: r.name.trim(), address: r.address.trim(), content: r.content.trim() }))
             }));
             page.document.close();
         };
@@ -2892,22 +2927,26 @@ const BulkMailForm = markRaw({
             const full = row.entries.map(entryRecipient).join('、');
             const cut = row.entries.length === 1 && bulkName(full).replace(/\s+/g, '') !== full.replace(/\s+/g, '');
             const input = (prop, opts) => h(opts.area ? 'textarea' : 'input', {
-                ...(opts.area ? { rows: 2 } : { type: 'text' }), 'aria-label': opts.label, placeholder: opts.label,
-                class: inputCls + ' text-sm font-bold ' + (opts.warn ? '!bg-yellow/40' : ''), value: row[prop], onInput: e => edit(row, prop, e.target.value)
+                ...(opts.area ? { rows: 2 } : { type: 'text' }), 'aria-label': opts.label, placeholder: opts.label, ...(opts.attrs || {}),
+                class: inputCls + ' text-sm font-bold ' + (opts.area ? 'min-h-[3.75rem] [field-sizing:content] ' : '') + (opts.warn ? '!bg-yellow/40' : ''), value: row[prop], onInput: e => edit(row, prop, e.target.value)
             });
-            return h('div', { key: row.key, class: 'p-2 grid grid-cols-[1.75rem_minmax(0,1fr)_2rem] sm:grid-cols-[1.75rem_minmax(0,1.1fr)_minmax(0,1.6fr)_minmax(0,1fr)_2rem] gap-2 items-start' }, [
-                h('div', { class: 'font-black text-center pt-2 row-span-3 sm:row-span-1' }, i % BULK_SIZE + 1),
-                h('div', null, [
+            return h('div', { key: row.key, class: 'p-2 grid grid-cols-[1.75rem_minmax(0,1fr)_2rem] md:grid-cols-[1.75rem_minmax(0,1fr)_minmax(0,1.1fr)_minmax(0,1.5fr)_minmax(0,0.9fr)_2rem] gap-2 items-start' }, [
+                h('div', { class: 'font-black text-center pt-2 row-span-4 md:row-span-1' }, i % BULK_SIZE + 1),
+                h('div', null, [input('number', {
+                    label: BULK_FORMS[bulk.form].number, warn: repeated.value.includes(bulkNumber(row.number)),
+                    attrs: { maxlength: 24, autocomplete: 'off', 'data-bulk-number': '', onKeydown: nextNumber }
+                })]),
+                h('button', {
+                    type: 'button', 'aria-label': `移除第 ${i + 1} 件`, title: '移除這一件',
+                    class: 'w-8 h-8 mt-1 bg-white border-2 border-ink rounded-full font-bold hover:bg-red-100 md:order-last', onClick: () => unpick(row)
+                }, 'X'),
+                h('div', { class: 'col-start-2 md:col-start-auto' }, [
                     input('name', { label: '姓名', area: true }),
                     cut ? h('p', { class: 'text-xs font-bold text-gray-500 break-words' }, '原本：' + full) : null,
                     small ? h('p', { class: 'text-xs font-bold text-red-600' }, '字太多，印出來會很小，建議縮短') : null
                 ]),
-                h('button', {
-                    type: 'button', 'aria-label': `移除第 ${i + 1} 件`, title: '移除這一件',
-                    class: 'w-8 h-8 mt-1 bg-white border-2 border-ink rounded-full font-bold hover:bg-red-100 sm:order-last', onClick: () => unpick(row)
-                }, 'X'),
-                h('div', { class: 'col-start-2 sm:col-start-auto' }, [input('address', { label: '地址', area: true })]),
-                h('div', { class: 'col-start-2 sm:col-start-auto' }, [input('content', {
+                h('div', { class: 'col-start-2 md:col-start-auto' }, [input('address', { label: '地址', area: true })]),
+                h('div', { class: 'col-start-2 md:col-start-auto' }, [input('content', {
                     label: bulk.form === 'letter' ? '內裝物品（小包、快捷才填）' : '內裝物品', area: true, warn: bulk.form === 'parcel' && !row.content.trim()
                 })])
             ]);
@@ -2920,6 +2959,7 @@ const BulkMailForm = markRaw({
             const info = bulkSenderInfo.value;
             const odd = [...new Set(rows.value.flatMap(r => r.entries).filter(e => !matches(e)).map(e => e.mailType || '未填'))];
             const local = rows.value.filter(r => /[台臺]北市/.test(r.address)).length;
+            const filled = numbers.value.filter(Boolean).length;
             const partList = Array.from({ length: parts }, (_, p) => rows.value.slice(p * BULK_SIZE, (p + 1) * BULK_SIZE));
             return h('div', { class: 'fixed inset-0 z-[55] flex items-center justify-center p-2 sm:p-4 modal-backdrop' }, [
                 h('div', { class: 'bg-paper border-3 border-ink rounded-3xl p-4 sm:p-6 shadow-cute w-full max-w-5xl relative max-h-[94vh] overflow-y-auto' }, [
@@ -2932,7 +2972,7 @@ const BulkMailForm = markRaw({
                             h('div', { class: 'grid sm:grid-cols-2 gap-3 mb-3' }, Object.keys(BULK_FORMS).map(key => h('button', {
                                 type: 'button', 'aria-pressed': String(bulk.form === key),
                                 class: 'text-left border-2 border-ink rounded-2xl p-3 btn-cute ' + (bulk.form === key ? 'bg-blue shadow-cute-sm' : 'bg-white'),
-                                onClick: () => { bulk.form = key; bulk.error = ''; bulk.fillAll = ''; }
+                                onClick: () => { bulk.form = key; bulk.error = ''; bulk.fillAll = ''; bulk.firstNumber = ''; bulk.numberError = ''; }
                             }, [
                                 h('div', { class: 'font-bold text-lg' }, BULK_FORMS[key].label),
                                 h('div', { class: 'text-sm font-bold text-gray-600' }, `${BULK_FORMS[key].hint}｜一式 ${BULK_FORMS[key].copies.length} 份`)
@@ -2961,6 +3001,21 @@ const BulkMailForm = markRaw({
                                 n < BULK_MIN ? note(`⚠️ 只有 ${n} 件：滿 ${BULK_MIN} 件才適用大宗執據。` + (bulk.form === 'parcel' ? '包裹未滿 5 件，直接貼一般包裹託運單就好。' : '函件未滿 5 件，請先問郵局收不收。'), 'text-red-600') : null,
                                 odd.length ? note(`⚠️ 勾選的收件人裡，有人填的郵件類型是「${odd.join('、')}」，請確認這次要改寄${service()}${form.short === '包裹' ? '包裹' : service() === '掛號' ? '函件' : ''}。`, 'text-red-600') : null,
                                 bulk.form === 'letter' && local && local < n ? note('⚠️ 表單規定本埠和外埠函件要分開列單：這次同時有臺北市和其他縣市，建議分兩次印。', 'text-red-600') : null,
+                                repeated.value.length ? note(`⚠️ ${form.number}重複：${repeated.value.join('、')}，請確認條碼。`, 'text-red-600') : null,
+                                filled && filled < n ? note(`⚠️ 還有 ${n - filled} 件沒有填${form.number}，印出來會是空白。`, 'text-red-600') : null,
+                                h('div', { class: 'border-2 border-ink rounded-2xl bg-blue/20 p-3 space-y-2' }, [
+                                    h('div', { class: 'flex flex-wrap items-center gap-2' }, [
+                                        h('span', { class: 'text-sm font-bold' }, `第 1 件的${form.number}`),
+                                        h('input', {
+                                            type: 'text', class: inputCls + ' !w-44 !p-1 text-sm', maxlength: 24, autocomplete: 'off', 'aria-label': `第 1 件的${form.number}`,
+                                            value: bulk.firstNumber, onInput: e => { bulk.firstNumber = e.target.value; bulk.numberError = ''; }
+                                        }),
+                                        h('button', { type: 'button', class: btnCls + ' bg-white text-sm', disabled: !bulk.firstNumber.trim(), onClick: applyNumbers }, '依序帶入'),
+                                        filled ? h('button', { type: 'button', class: btnCls + ' bg-white text-sm', onClick: clearNumbers }, '清除全部號碼') : null
+                                    ]),
+                                    bulk.numberError ? note('⚠️ ' + bulk.numberError, 'text-red-600') : null,
+                                    note('有貼公司的大宗條碼才要填，沒有就留白。條碼是連號：填第 1 件的號碼，按「依序帶入」，後面每件自動加 1（會蓋掉已經填的號碼）；不是連號：在下面逐件填寫。')
+                                ]),
                                 bulk.form === 'parcel' ? h('div', { class: 'flex flex-wrap items-center gap-2' }, [
                                     h('span', { class: 'text-sm font-bold' }, '內裝物品全部改成'),
                                     h('input', { type: 'text', class: inputCls + ' !w-40 !p-1 text-sm', maxlength: 30, placeholder: '例如：文具', value: bulk.fillAll, onInput: e => { bulk.fillAll = e.target.value; } }),
